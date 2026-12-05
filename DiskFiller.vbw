@@ -1,0 +1,10 @@
+modMain = 0, 0, 0, 0, C
+modSystem = 0, 0, 0, 0, C
+frmMain = 0, 0, 0, 0, C, 0, 0, 0, 0, C
+Button = 0, 0, 0, 0, C, 0, 0, 0, 0, C
+CheckBox = 0, 0, 0, 0, C, 0, 0, 0, 0, C
+Frame = 0, 0, 0, 0, C, 0, 0, 0, 0, C
+StatusBar = 0, 0, 0, 0, C, 0, 0, 0, 0, C
+modMouse = 0, 0, 0, 0, C
+IMouseClient = 0, 0, 0, 0, C
+modDraw = 0, 0, 0, 0, C
