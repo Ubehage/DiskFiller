@@ -7,6 +7,18 @@ gives all the space back with one click.
 
 ---
 
+## Screenshots
+
+### Two drives filled and held
+
+![DiskFiller - two drives filled and held](./screenshot1.png)
+
+### The Windows drive must be allowed first
+
+![DiskFiller - warning for the Windows drive](./screenshot2.png)
+
+---
+
 ## Features
 
 - **Fill without writing:** Windows sees the space as used, but almost nothing is written to the disk.
