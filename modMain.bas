@@ -7,10 +7,13 @@ Global Const SETTINGS_ONTOP As String = "OnTop"
 Global Const SETTINGS_HOLD As String = "HoldAtTarget"
 Global Const SETTINGS_LEFT As String = "WindowLeft"
 Global Const SETTINGS_TOP As String = "WindowTop"
+Global Const SETTINGS_WIDTH As String = "WindowWidth"      'twips, the whole window
+Global Const SETTINGS_HEIGHT As String = "WindowHeight"
 Global Const SETTINGS_MODE As String = "TargetMode"        '0 = % used, 1 = MB free
 Global Const SETTINGS_USED As String = "TargetUsed"
 Global Const SETTINGS_FREE As String = "TargetFree"
 Global Const SETTINGS_DRIVE As String = "Drive"            'letter of the last selected drive
+Global Const SETTINGS_QUOTA As String = "UseQuota"         'advanced mode: fill with a quota
 
 Global Const APP_NAME As String = "Ubehage's DiskFiller (v%vma.%vmi.%vre)"
 

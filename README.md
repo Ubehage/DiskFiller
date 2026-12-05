@@ -1,4 +1,4 @@
-# DiskFiller (1.0.0)
+# DiskFiller (1.1.0)
 
 A small, **100% portable** tool for Windows that makes a drive look full, so you can test how your PC and
 your programs behave when the disk runs out of space.  
@@ -17,6 +17,10 @@ gives all the space back with one click.
 
 ![DiskFiller - warning for the Windows drive](./screenshot2.png)
 
+### Advanced mode: a disk quota for one user
+
+![DiskFiller - advanced mode with a quota held on G:](./screenshot3.png)
+
 ---
 
 ## Features
@@ -31,6 +35,9 @@ gives all the space back with one click.
 - **Always cleans up:** closing the window gives every drive its space back. Even if DiskFiller is killed or
   crashes, Windows frees the space by itself.
 - **Protects the Windows drive:** filling the drive Windows runs from must be allowed first, every time.
+- **Advanced mode (admin):** make an NTFS drive look full to your user account with a disk quota, without
+  reserving any space at all (see below).
+- **Any number of drives:** the drive list scrolls, and the window can be made larger.
 - **Portable:** No installation required. Preferences are saved in the Windows registry for your
   convenience, but no other changes are made to your PC.
 
@@ -50,6 +57,29 @@ gives all the space back with one click.
 4. **Click Fill:** the drive is filled to the target. You can change the target and click Fill again at
    any time.
 5. **Click Release** to give the space back, or simply close DiskFiller.
+
+---
+
+## Advanced mode
+
+Click **Advanced mode (admin)...** to restart DiskFiller with admin rights (Windows asks first; if you say
+no, nothing changes). Drives you have filled are handed over: the new window fills them again to the same
+targets. In advanced mode the title ends in "Admin" and the **Use a quota** option appears.
+
+With **Use a quota**, Fill does not reserve any space. It sets an NTFS disk quota for your user account,
+just above what your files already use, so that **your** programs see the target as the free space and get
+"disk full" when they try to write more. Everything else works as before: Used or Free, Hold at target
+(the limit moves as your files grow or shrink), Release, and closing the window removes the quota.
+
+- Only your user account is limited. Windows itself, programs running as admin and other users still see
+  the real free space.
+- Only NTFS drives have quotas.
+- The first time a drive gets a quota, Windows counts every file on it before the quota works. On a big
+  drive this can take a while; DiskFiller shows it in the status bar and waits (up to 5 minutes).
+- For your account, Explorer shows the drive as only as large as the limit (for example "200 MB free of
+  2.5 GB" becomes "200 MB free of 200 MB").
+- A quota is kept by Windows even if DiskFiller is killed. Before changing anything, DiskFiller writes down
+  the drive's quota settings, and the next start offers to put them back.
 
 ---
 
@@ -75,11 +105,17 @@ of them, whether it is closed, killed or crashes.
   Fill it only when you mean to, and keep DiskFiller open so that you can release it.
 - Programs that are writing to a drive while it is filled may fail or lose data. That is what you test
   with DiskFiller, so don't fill a drive that holds work you can't lose.
-- Tested on Windows 10.
+- Tested on Windows 10 and Windows 11.
 
 ---
 
 ## Recent changes
+
+(1.1.0):
+- Advanced mode: a button restarts DiskFiller with admin rights and hands the filled drives over. As admin,
+  "Use a quota" makes an NTFS drive look full to your user account with a disk quota instead of filler files.
+- The drive list scrolls when the drives do not fit, and the window can be resized. It no longer grows with
+  the number of drives; its size is saved.
 
 (1.0.0):
 - First release.

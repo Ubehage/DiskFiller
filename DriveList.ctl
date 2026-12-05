@@ -22,7 +22,13 @@ Implements IMouseClient
 'space, a bar in the load color and the percentage. A click selects a row. Under the rows: the details of
 'the selected drive, or the warning box for the Windows drive; the form puts its "Allow filling" check
 'box into that box at WarningCheckTop. Drawn on a memory bitmap with modDraw.
+'The info area keeps its place at the bottom; when the rows do not fit above it, they scroll (WORKPLAN
+'T3.6): a thin scroll bar on the right (drag the thumb, click the track for a page), ScrollBy for the
+'mouse wheel (the form gets it, modWindow), and Up/Down keep the selected row in view.
 
+Private Const SB_WIDTH As Long = 10       'the scroll bar
+Private Const SB_GAP As Long = 4          'between the rows and the scroll bar
+Private Const SB_MIN_THUMB As Long = 20
 Private Const ROW_HEIGHT As Long = 46     'all sizes in pixels
 Private Const ROW_GAP As Long = 4
 Private Const ROW_PAD As Long = 6
@@ -48,6 +54,13 @@ Dim m_InfoCount As Long
 Dim m_Warning As Boolean
 Dim m_CheckHeight As Long       'twips kept free in the warning box for the form's check box
 Dim m_MouseModule As Boolean    'modMouse handles the mouse (False in the IDE: UserControl_MouseDown does).
+Dim m_Scroll As Long            'pixels the rows are scrolled up
+Dim m_BarHover As Boolean       'the mouse is over the scroll bar's thumb
+Dim m_BarDrag As Boolean        'the thumb is being dragged
+Dim m_DragOffset As Long        'where in the thumb it was grabbed (pixels)
+Dim m_Inside As Boolean         'the mouse is over the control (modMouse): the hovered row follows a scroll
+Dim m_MouseX As Long            'its last position (pixels)
+Dim m_MouseY As Long
 
 Dim fBold As StdFont            'Consolas 9 bold: drive names, info titles
 Dim fNormal As StdFont          'Consolas 9: sizes, info lines
@@ -63,8 +76,23 @@ End Property
 Public Property Let Selected(ByVal New_Selected As Long)
   If m_Selected = New_Selected Then Exit Property
   m_Selected = New_Selected
+  ShowSelected
   Refresh
 End Property
+
+'Scrolls the rows by Pixels (positive: down). For the mouse wheel.
+Public Sub ScrollBy(ByVal Pixels As Long)
+  Dim s As Long
+  s = m_Scroll
+  m_Scroll = (m_Scroll + Pixels)
+  ClampScroll
+  If m_Scroll <> s Then Refresh
+End Sub
+
+'One row's height with its gap (pixels): what one notch of the mouse wheel scrolls.
+Public Function RowStep() As Long
+  RowStep = (ROW_HEIGHT + ROW_GAP)
+End Function
 
 Public Property Get RowCount() As Long
   RowCount = m_Count
@@ -91,6 +119,7 @@ Public Sub UpdateRows()
   End If
   If m_HoverRow >= m_Count Then m_HoverRow = -1
   m_DownRow = -1
+  ClampScroll
 End Sub
 
 'The text under the rows: a title and lines separated by vbLf. Warning: drawn in the yellow box with
@@ -134,12 +163,18 @@ Public Property Get hWnd() As Long
 End Property
 
 Public Sub Refresh()
-  Dim r As Long
+  Dim r As Long, b As Long
   If Not DrawEnsure(m_Buffer, UserControl.hWnd, UserControl.ScaleWidth, UserControl.ScaleHeight, COLOR_BACKGROUND) Then Exit Sub
+  'After a scroll (wheel, thumb, track) another row is under the mouse.
+  If m_Inside And (m_DownRow = -1) And (Not m_BarDrag) Then m_HoverRow = RowAt(m_MouseX, m_MouseY)
   DrawClear m_Buffer, COLOR_BACKGROUND
   For r = 0 To (m_Count - 1)
     DrawRow r
   Next r
+  'A row scrolled half out at the bottom must not run into the info area.
+  b = AreaHeight()
+  If RowsBottom() > b Then Box 0, b, (WidthPx() - 1), (HeightPx() - 1), COLOR_BACKGROUND
+  DrawBar
   DrawInfo
   DrawPresent m_Buffer
 End Sub
@@ -150,8 +185,79 @@ Private Function RowsBottom() As Long
   If m_Count > 0 Then RowsBottom = ((m_Count * (ROW_HEIGHT + ROW_GAP)) - ROW_GAP)
 End Function
 
+Private Function HeightPx() As Long
+  HeightPx = (UserControl.ScaleHeight \ Screen.TwipsPerPixelY)
+End Function
+
+'The info area under the rows: room for the larger of the details and the warning box.
+Private Function InfoAreaHeight() As Long
+  Dim h As Long, w As Long
+  h = (LineHeight() * (INFO_LINES + 1))
+  w = WarningBoxHeight()
+  If w > h Then h = w
+  InfoAreaHeight = (INFO_GAP + h)
+End Function
+
+'The height the rows may use; the rest of the control is the info area.
+Private Function AreaHeight() As Long
+  AreaHeight = (HeightPx() - InfoAreaHeight())
+  If AreaHeight < 0 Then AreaHeight = 0
+End Function
+
+Private Function MaxScroll() As Long
+  MaxScroll = (RowsBottom() - AreaHeight())
+  If MaxScroll < 0 Then MaxScroll = 0
+End Function
+
+Private Function HasBar() As Boolean
+  HasBar = (MaxScroll() > 0)
+End Function
+
+'The rows' width: the control's, less the scroll bar when there is one.
+Private Function RowsWidth() As Long
+  RowsWidth = WidthPx()
+  If HasBar() Then RowsWidth = (RowsWidth - (SB_WIDTH + SB_GAP))
+End Function
+
+'Directly under the last row, or under the rows' area when they scroll.
 Private Function InfoTop() As Long
-  InfoTop = (RowsBottom() + INFO_GAP)
+  If RowsBottom() < AreaHeight() Then InfoTop = (RowsBottom() + INFO_GAP) Else InfoTop = (AreaHeight() + INFO_GAP)
+End Function
+
+Private Sub ClampScroll()
+  If m_Scroll > MaxScroll() Then m_Scroll = MaxScroll()
+  If m_Scroll < 0 Then m_Scroll = 0
+End Sub
+
+'Scrolls so that the selected row is fully in view.
+Private Sub ShowSelected()
+  Dim r As Long, y As Long
+  For r = 0 To (m_Count - 1)
+    If m_Rows(r) = m_Selected Then
+      y = (r * (ROW_HEIGHT + ROW_GAP))
+      If y < m_Scroll Then m_Scroll = y
+      If (y + ROW_HEIGHT) > (m_Scroll + AreaHeight()) Then m_Scroll = ((y + ROW_HEIGHT) - AreaHeight())
+      ClampScroll
+      Exit Sub
+    End If
+  Next r
+End Sub
+
+'The thumb's top and height (pixels).
+Private Sub ThumbPos(ThumbTop As Long, ThumbHeight As Long)
+  Dim a As Long
+  a = AreaHeight()
+  ThumbHeight = a
+  If RowsBottom() > 0 Then ThumbHeight = ((a * a) \ RowsBottom())
+  If ThumbHeight < SB_MIN_THUMB Then ThumbHeight = SB_MIN_THUMB
+  If ThumbHeight > a Then ThumbHeight = a
+  ThumbTop = 0
+  If MaxScroll() > 0 Then ThumbTop = (((a - ThumbHeight) * m_Scroll) \ MaxScroll())
+End Sub
+
+Private Function OnBar(ByVal xPx As Long, ByVal yPx As Long) As Boolean
+  If Not HasBar() Then Exit Function
+  OnBar = ((xPx >= (WidthPx() - SB_WIDTH)) And (yPx >= 0) And (yPx < AreaHeight()))
 End Function
 
 Private Function LineHeight() As Long
@@ -170,10 +276,11 @@ Private Function TextPx(Text As String, Font As StdFont) As Long
   TextPx = (DrawTextWidth(Text, Font) \ Screen.TwipsPerPixelX)
 End Function
 
-Private Function RowAt(ByVal yPx As Long) As Long
+Private Function RowAt(ByVal xPx As Long, ByVal yPx As Long) As Long
   Dim r As Long
   RowAt = -1
-  If yPx < 0 Then Exit Function
+  If (yPx < 0) Or (yPx >= AreaHeight()) Or (xPx >= RowsWidth()) Then Exit Function
+  yPx = (yPx + m_Scroll)
   r = (yPx \ (ROW_HEIGHT + ROW_GAP))
   If r >= m_Count Then Exit Function
   If (yPx - (r * (ROW_HEIGHT + ROW_GAP))) >= ROW_HEIGHT Then Exit Function
@@ -213,12 +320,13 @@ Private Function LoadColor(ByVal Percent As Double) As Long
 End Function
 
 Private Sub DrawRow(ByVal r As Long)
-  Dim i As Long, y As Long, w As Long, back As Long, tc As Long, pct As Double
+  Dim i As Long, y As Long, w As Long, back As Long, tc As Long, pct As Double, fr As Double
   Dim rowTitle As String, sizeText As String, pctText As String, lh As Long, vh As Long
   Dim bx1 As Long, bx2 As Long, fx As Long
   i = m_Rows(r)
-  y = (r * (ROW_HEIGHT + ROW_GAP))
-  w = WidthPx()
+  y = ((r * (ROW_HEIGHT + ROW_GAP)) - m_Scroll)
+  If ((y + ROW_HEIGHT) <= 0) Or (y >= AreaHeight()) Then Exit Sub   'scrolled out of view
+  w = RowsWidth()
   lh = LineHeight()
   If i = m_Selected Then
     back = COLOR_BUTTON_HOVER
@@ -235,10 +343,12 @@ Private Sub DrawRow(ByVal r As Long)
     Box ROW_PAD, (y + TEXT_TOP + ((lh - MARK_SIZE) \ 2)), ((ROW_PAD + MARK_SIZE) - 1), ((y + TEXT_TOP + ((lh - MARK_SIZE) \ 2) + MARK_SIZE) - 1), COLOR_GREEN
   End If
   With Drives(i)
+    'A drive with a quota (advanced mode) shows what the quota's user sees.
+    If IsQuota(i) Then fr = QuotaUserFree(i) Else fr = .FreeBytes
     If .CanFill Then tc = COLOR_TEXT Else tc = COLOR_TEXT_DISABLED
-    If .TotalBytes > 0 Then pct = (((.TotalBytes - .FreeBytes) / .TotalBytes) * 100#)
+    If .TotalBytes > 0 Then pct = (((.TotalBytes - fr) / .TotalBytes) * 100#)
     If .CanFill Then
-      sizeText = (Format$(((.TotalBytes - .FreeBytes) / 1073741824#), "0.0") & " / " & Format$((.TotalBytes / 1073741824#), "0.0") & " GB")
+      sizeText = (Format$(((.TotalBytes - fr) / 1073741824#), "0.0") & " / " & Format$((.TotalBytes / 1073741824#), "0.0") & " GB")
     Else
       sizeText = .Refusal
     End If
@@ -261,6 +371,18 @@ Private Sub DrawRow(ByVal r As Long)
   pctText = (Format$(pct, "0") & "%")
   vh = (DrawTextHeight(fValue) \ Screen.TwipsPerPixelY)
   Txt ((w - ROW_PAD) - TextPx(pctText, fValue)), ((y + BAR_TOP) + ((BAR_HEIGHT - vh) \ 2)), pctText, fValue, LoadColor(pct)
+End Sub
+
+'The scroll bar: a COLOR_CONTROLS track as the rows, the thumb in the disabled gray, lighter on hover and
+'while dragged (Design.md has no scroll bar yet).
+Private Sub DrawBar()
+  Dim x As Long, t As Long, h As Long, c As Long
+  If Not HasBar() Then Exit Sub
+  x = (WidthPx() - SB_WIDTH)
+  Box x, 0, (WidthPx() - 1), (AreaHeight() - 1), COLOR_CONTROLS
+  ThumbPos t, h
+  If m_BarDrag Or m_BarHover Then c = COLOR_OUTLINE_LIGHT Else c = COLOR_BACKGROUND_DISABLED
+  Box (x + 2), (t + 2), (WidthPx() - 3), ((t + h) - 3), c
 End Sub
 
 Private Sub DrawInfo()
@@ -288,6 +410,7 @@ Private Sub SelectRow(ByVal r As Long)
   If (r < 0) Or (r >= m_Count) Then Exit Sub
   If m_Rows(r) = m_Selected Then Exit Sub
   m_Selected = m_Rows(r)
+  ShowSelected
   Refresh
   RaiseEvent SelectionChanged
 End Sub
@@ -298,29 +421,64 @@ Private Sub IMouseClient_MouseEnter()
 End Sub
 
 Private Sub IMouseClient_MouseExit()
-  If m_HoverRow = -1 Then Exit Sub
+  m_Inside = False
+  If (m_HoverRow = -1) And (Not m_BarHover) Then Exit Sub
   m_HoverRow = -1
+  m_BarHover = False
   Refresh
 End Sub
 
 Private Sub IMouseClient_MouseMove(ByVal X As Long, ByVal Y As Long)
-  Dim r As Long
-  r = RowAt(Y)
-  If r = m_HoverRow Then Exit Sub
+  Dim r As Long, t As Long, h As Long, a As Long, bh As Boolean
+  m_Inside = True
+  m_MouseX = X
+  m_MouseY = Y
+  If m_BarDrag Then
+    'The thumb follows the mouse; the rows scroll in proportion.
+    ThumbPos t, h
+    a = (AreaHeight() - h)
+    If a > 0 Then m_Scroll = (((Y - m_DragOffset) * MaxScroll()) \ a)
+    ClampScroll
+    Refresh
+    Exit Sub
+  End If
+  r = RowAt(X, Y)
+  If OnBar(X, Y) Then
+    ThumbPos t, h
+    bh = ((Y >= t) And (Y < (t + h)))
+  End If
+  If (r = m_HoverRow) And (bh = m_BarHover) Then Exit Sub
   m_HoverRow = r
+  m_BarHover = bh
   Refresh
 End Sub
 
 Private Sub IMouseClient_MouseDown(ByVal MouseButton As MouseClientButton, ByVal X As Long, ByVal Y As Long)
+  Dim t As Long, h As Long
   If MouseButton <> mcbLeft Then Exit Sub
-  m_DownRow = RowAt(Y)
+  If OnBar(X, Y) Then
+    m_DownRow = -1
+    ThumbPos t, h
+    If Y < t Then
+      ScrollBy -AreaHeight()          'the track above the thumb: a page up
+    ElseIf Y >= (t + h) Then
+      ScrollBy AreaHeight()           'below it: a page down
+    Else
+      m_BarDrag = True
+      m_DragOffset = (Y - t)
+    End If
+    Refresh
+    Exit Sub
+  End If
+  m_DownRow = RowAt(X, Y)
   m_HoverRow = m_DownRow
   Refresh
 End Sub
 
 Private Sub IMouseClient_MouseUp(ByVal MouseButton As MouseClientButton, ByVal X As Long, ByVal Y As Long)
   If MouseButton <> mcbLeft Then Exit Sub
-  m_HoverRow = RowAt(Y)
+  m_BarDrag = False
+  m_HoverRow = RowAt(X, Y)
   If m_DownRow <> m_HoverRow Then m_DownRow = -1
   Refresh
 End Sub
@@ -342,7 +500,7 @@ End Sub
 
 Private Sub UserControl_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)
   If m_MouseModule = True Then Exit Sub
-  If Button = vbLeftButton Then SelectRow RowAt(CLng(Y) \ Screen.TwipsPerPixelY)
+  If Button = vbLeftButton Then SelectRow RowAt((CLng(X) \ Screen.TwipsPerPixelX), (CLng(Y) \ Screen.TwipsPerPixelY))
 End Sub
 
 '--- Keyboard: Up and Down move the selection ---
@@ -385,6 +543,7 @@ Private Sub UserControl_Paint()
 End Sub
 
 Private Sub UserControl_Resize()
+  ClampScroll
   Refresh
 End Sub
 

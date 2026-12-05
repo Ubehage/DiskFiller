@@ -29,6 +29,7 @@ Public Type DriveInfo
   IsWindowsDrive As Boolean
   CanFill As Boolean
   Refusal As String         'why CanFill is False, e.g. "cannot fill ReFS"
+  CanQuota As Boolean       'NTFS with disk quotas, not read-only (advanced mode, modQuota)
 End Type
 
 Public Drives(0 To 25) As DriveInfo
@@ -71,6 +72,7 @@ End Type
 Private Const DRIVE_REMOVABLE As Long = 2
 Private Const DRIVE_FIXED As Long = 3
 Private Const FILE_READ_ONLY_VOLUME As Long = &H80000
+Private Const FILE_VOLUME_QUOTAS As Long = &H20
 Private Const SEM_FAILCRITICALERRORS As Long = &H1
 
 Private Const GENERIC_READ As Long = &H80000000
@@ -360,6 +362,7 @@ Private Sub ReadDrive(ByVal i As Long)
   With Drives(i)
     .Present = False
     .CanFill = False
+    .CanQuota = False
     .Refusal = ""
     .ClusterBytes = 0
     t = GetDriveType(root)
@@ -378,6 +381,7 @@ Private Sub ReadDrive(ByVal i As Long)
     Else
       .CanFill = True
     End If
+    If (flags And FILE_READ_ONLY_VOLUME) = 0 Then .CanQuota = ((UCase$(.FileSystem) = "NTFS") And ((flags And FILE_VOLUME_QUOTAS) <> 0))
     .Present = True
   End With
 End Sub
@@ -515,6 +519,20 @@ Private Function MakeFolder(ByVal i As Long) As Boolean
     End If
   End If
   MakeFolder = True
+End Function
+
+'True if the process with this id is a running DiskFiller (its mutex exists), this one included.
+Public Function IsDiskFillerRunning(ByVal pid As Long) As Boolean
+  Dim m As Long
+  If pid = GetCurrentProcessId() Then
+    IsDiskFillerRunning = True
+    Exit Function
+  End If
+  m = OpenMutex(SYNCHRONIZE, 0&, (MUTEX_PREFIX & CStr(pid)))
+  If m <> 0 Then
+    Call CloseHandle(m)
+    IsDiskFillerRunning = True
+  End If
 End Function
 
 'A filler file name is "<process id>-<number>.fill". It is a leftover unless that process is a running
