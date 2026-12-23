@@ -1,4 +1,4 @@
-# DiskFiller (1.1.1)
+# DiskFiller (1.1.2)
 
 A small, **100% portable** tool for Windows that makes a drive look full, so you can test how your PC and
 your programs behave when the disk runs out of space.  
@@ -110,6 +110,10 @@ of them, whether it is closed, killed or crashes.
 ---
 
 ## Recent changes
+
+(1.1.2):
+- Fixed: a possible crash when the program closes. The common controls library now stays loaded until the
+  program has ended.
 
 (1.1.1):
 - Fixed: on Windows XP the program stopped at once with "Run-time error 50003". Its icon now also has

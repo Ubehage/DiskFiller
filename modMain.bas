@@ -56,8 +56,13 @@ Global ChangedByCode As Boolean  'A control's value is set by code: the controls
 
 Global IsRunningInIDE As Boolean
 
+Private Declare Function LoadLibrary Lib "kernel32" Alias "LoadLibraryA" (ByVal lpLibFileName As String) As Long
+
 Sub Main()
   IsRunningInIDE = IsInIDE()
+  'The common-controls standard of every PowerTool (VB6.md): keeps comctl32.dll loaded until the process ends,
+  'so it cannot unload on closing while windows still use it. Never freed.
+  Call LoadLibrary("comctl32.dll")
   Call InitCommonControls
   Load frmMain
   frmMain.SetForm
